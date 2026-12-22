@@ -1,0 +1,48 @@
+{
+  "name": "opencode-nexus-auth",
+  "version": "0.1.0",
+  "description": "Unofficial Fireworks Nexus subscription (Pro, Pass, Teams, Enterprise) plugin for OpenCode and Magpie",
+  "type": "module",
+  "main": "./opencode.mjs",
+  "exports": {
+    ".": "./opencode2.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "opencode.mjs",
+    "opencode2.mjs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "fireworks",
+    "nexus",
+    "nexus-plan"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nova42x/opencode-nexus-auth.git"
+  },
+  "homepage": "https://github.com/Nova42x/opencode-nexus-auth#readme",
+  "bugs": {
+    "url": "https://github.com/Nova42x/opencode-nexus-auth/issues"
+  },
+  "magpie": {
+    "name": "Nexus Plan",
+    "summary": {
+      "en": "Fireworks Nexus subscription: browser or API-key sign-in, live coding models, plan/session/Ultra-fast usage.",
+      "zh": "Fireworks Nexus 订阅接入：浏览器或 API Key 登录、实时编程模型目录、套餐/会话/Ultra-fast 用量。"
+    },
+    "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgZmlsbD0ibm9uZSI+CiAgPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iI2Y5ZjdmNSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMuMiAzLjIpIHNjYWxlKDAuMzAxMTc2KSI+CiAgICA8cGF0aCBkPSJNODEuNzA1OSA1NC4xODE4Qzc4LjUxNDIgNTQuNjAzOSA1NS40MDk1IDU2Ljc4NDcgNTUuNDA5NSA1Ni43ODQ3QzU1LjQwOTUgNTYuNzg0NyA3My41NTU1IDQxLjgxMTggNzUuODU5NCA0MC4wNDk2TDcyLjU2NTIgMzIuMDg2NEw1My4yNjkyIDUxLjM0NTVDNDcuMzE3MSA1Ny4yODU3IDQ5LjMyODQgNjIuMTQ3NiA1Ny43Mzc2IDYyLjE0NjZMODUgNjIuMTQ0N0w4MS43MDU5IDU0LjE4MThaTTEyLjQzNDggMzIuMDg2NEw5LjE0MDU3IDQwLjA0OTZDMTEuNDQ0NSA0MS44MTE4IDI5LjU5MDYgNTYuNzg0NyAyOS41OTA2IDU2Ljc4NDdDMjkuNTkwNiA1Ni43ODQ3IDYuNDg1ODMgNTQuNjAzOSAzLjI5NDI1IDU0LjE4MThMMy44MTQ3ZS0wNiA2Mi4xNDQ3TDI3LjI2MjUgNjIuMTQ2NkMzNS42NzE3IDYyLjE0NzYgMzcuNjgzIDU3LjI4NTcgMzEuNzMwOCA1MS4zNDU1TDEyLjQzNDggMzIuMDg2NFpNNTguNzY0NSAyMi44NTM0TDQ4LjM0NDUgNDguMDQ2QzQ1LjEzMDggNTUuODE2OSAzOS44Njk0IDU1LjgxNjkgMzYuNjU1NiA0OC4wNDZMMjYuMjM1NiAyMi44NTM0SDM0Ljg1MzJDMzUuNjAwOSAyNS42NTYxIDQyLjUgNDguMTQ3NiA0Mi41IDQ4LjE0NzZDNDIuNSA0OC4xNDc2IDQ5LjMxNjkgMjUuOTY0MSA1MC4xNDcgMjIuODUzNEg1OC43NjQ1WiIgZmlsbD0iIzI4MDAxNiIvPgogIDwvZz4KPC9zdmc+Cg==",
+    "maxConcurrency": 8
+  }
+}

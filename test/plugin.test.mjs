@@ -1,0 +1,330 @@
+import { describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
+import { _internal } from "../index.mjs"
+
+const here = dirname(fileURLToPath(import.meta.url))
+const fixture = (name) => JSON.parse(readFileSync(join(here, "fixtures", name), "utf8"))
+const coding = fixture("coding.json")
+const all = fixture("all.json")
+
+describe("Nexus coding catalog", () => {
+  const models = _internal.buildCatalog(coding, all)
+  const keys = Object.keys(models)
+
+  test("starts with auto and uses Nexus's documented Auto limits", () => {
+    expect(keys[0]).toBe("auto")
+    expect(models.auto.name).toBe("Nexus Auto")
+    expect(models.auto.context).toBe(1_048_575)
+    expect(models.auto.output).toBe(131_072)
+    expect(models.auto.images).toBe(true)
+    expect(models.auto.efforts).toEqual(["low", "medium", "high", "xhigh", "max"])
+    expect(models.auto.also).toEqual(["@ai-sdk/anthropic", "@ai-sdk/openai"])
+  })
+
+  test("includes standard, priority, fast, ultrafast and flex modes for coding models", () => {
+    expect(models["accounts/fireworks/models/deepseek-v4p1-flash-1214"]).toBeTruthy()
+    expect(models["accounts/fireworks/models/deepseek-v4p1-flash-1214"].serviceTiers).toEqual(["priority"])
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"].tag).toBe("Ultra-fast")
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"].name).toContain("Ultra-fast")
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex"].tag).toBe("Flex")
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex"].name).toContain("Flex")
+    expect(models["accounts/fireworks/routers/glm-5p3-fast"]).toBeTruthy()
+    expect(models["accounts/fireworks/routers/kimi-k3-fast"]).toBeTruthy()
+    expect(models["accounts/fireworks/routers/kimi-k3p1-pro-ultrafast"]).toBeTruthy()
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast"]).toBeTruthy()
+    expect(models["accounts/fireworks/models/glm-5p3-flash"]).toBeTruthy()
+    expect(models["accounts/fireworks/models/kimi-k3"]).toBeTruthy()
+    expect(models["accounts/fireworks/models/minimax-m4"]).toBeTruthy()
+  })
+
+  test("leaves out auto rows, spot rows, US duplicates and aliases as separate entries", () => {
+    for (const key of keys) {
+      expect(key).not.toBe("firerouter/auto")
+      expect(key).not.toContain("-spot")
+      expect(key).not.toContain("-us")
+      expect(key).not.toBe("accounts/fireworks/routers/glm-latest")
+      expect(key).not.toBe("accounts/fireworks/routers/kimi-fast-latest")
+    }
+    expect(keys.length).toBeGreaterThanOrEqual(19)
+    expect(keys.length).toBeLessThanOrEqual(24)
+  })
+
+  test("every model is served on all three Nexus inference APIs", () => {
+    for (const m of Object.values(models)) {
+      expect(m.also).toEqual(["@ai-sdk/anthropic", "@ai-sdk/openai"])
+    }
+    expect(models.auto.output).toBe(131_072)
+    expect(models["accounts/fireworks/models/deepseek-v4p1-flash-1214"].output).toBe(384_000)
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"].output).toBe(384_000)
+    expect(models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex"].output).toBe(384_000)
+    expect(models["accounts/fireworks/models/minimax-m3"].output).toBe(512_000)
+    expect(models["accounts/fireworks/models/kimi-k3"].output).toBe(131_072)
+  })
+
+  test("carries official reasoning ladders and per-token pricing", () => {
+    const standard = models["accounts/fireworks/models/deepseek-v4p1-flash-1214"]
+    expect(standard.efforts).toEqual(["low", "medium", "high", "max"])
+    expect(standard.cost).toEqual({ input: 0.15, output: 0.6, cache: { read: 0.003, write: 0 } })
+    const ultra = models["accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"]
+    expect(ultra.efforts).toEqual(["low", "medium", "high", "max"])
+    expect(ultra.cost).toEqual({ input: 0.375, output: 1.5, cache: { read: 0.0075, write: 0 } })
+    const kimi = models["accounts/fireworks/models/kimi-k3"]
+    expect(kimi.efforts).toEqual(["low", "medium", "high"])
+    expect(kimi.images).toBe(true)
+    const glm = models["accounts/fireworks/models/glm-5p3"]
+    expect(glm.images).toBe(false)
+  })
+})
+
+describe("plan gating and usage windows", () => {
+  test("only Pro and Teams without model choice are limited to auto", () => {
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "PRO", state: "ACTIVE" }])).toBe(true)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "TEAMS", state: "ACTIVE" }])).toBe(true)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "PRO", state: "ACTIVE", allowModelChoice: true }])).toBe(false)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "PRO", state: "CANCELING", allowModelChoice: true }])).toBe(false)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "PRO", state: "PENDING_PAYMENT", allowModelChoice: true }])).toBe(true)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "ENTERPRISE", state: "ACTIVE" }])).toBe(false)
+    expect(_internal.planLimitsCatalogToAuto([{ tier: "PASS", state: "ACTIVE" }])).toBe(false)
+    expect(_internal.planLimitsCatalogToAuto([])).toBe(false)
+  })
+
+  test("maps Nexus Pass, session and Ultra-fast status into Magpie windows", () => {
+    const now = Date.parse("2026-12-22T15:15:00Z")
+    const plans = [{
+      tier: "PRO",
+      state: "CANCELING",
+      allowModelChoice: true,
+      currentPeriodStartTime: "2026-12-22T00:00:00Z",
+      currentPeriodEndTime: "2026-12-30T00:00:00Z",
+      passEndTime: "2026-12-30T00:00:00Z",
+    }]
+    const usage = {
+      monthly: { usedPercent: 0.4840503675, startTime: "2026-12-22T00:00:00Z", endTime: "2026-12-30T00:00:00Z" },
+      rollingWindow: { usedPercent: 1.824904875, startTime: "2026-12-22T12:37:42Z", endTime: "2026-12-22T17:37:42Z" },
+      overageStatus: "OVERAGE_STATUS_DISABLED",
+    }
+    const ultra = {
+      featureAvailable: true,
+      activeWindow: { startTime: "2026-12-22T06:15:40Z", endTime: "2026-12-23T00:00:00Z", source: "DAILY_DROP" },
+    }
+    const out = _internal.buildUsage(plans, usage, ultra, now)
+    expect(out.plan).toBe("Pro")
+    expect(out.renew).toBe("off")
+    expect(out.until).toBe("2026-12-30T00:00:00Z")
+    expect(out.windows.map((w) => w.name)).toEqual(["This Pass", "Current session", "Ultra-fast"])
+    expect(out.windows[0].used).toBeCloseTo(0.48405, 5)
+    expect(out.windows[0].span).toBe(8 * 24 * 3600)
+    expect(out.windows[0].display).toBe("Pass limit")
+    expect(out.windows[1].used).toBeCloseTo(1.8249, 4)
+    expect(out.windows[1].span).toBe(5 * 3600)
+    expect(out.windows[2].aside).toBe(true)
+    expect(out.windows[2].display).toBe("On · 8h 45m left")
+  })
+
+  test("omits Ultra-fast when it is off or expired", () => {
+    const plans = [{ tier: "PRO", state: "ACTIVE" }]
+    const usage = { monthly: { usedPercent: 2, startTime: "2026-12-22T00:00:00Z", endTime: "2026-12-30T00:00:00Z" } }
+    const off = _internal.buildUsage(plans, usage, { featureAvailable: false }, Date.parse("2026-12-22T15:15:00Z"))
+    expect(off.windows.map((w) => w.name)).toEqual(["This Pass"])
+    expect(off.renew).toBe("auto")
+    const expired = _internal.buildUsage(plans, usage, {
+      featureAvailable: true,
+      activeWindow: { endTime: "2026-12-22T15:00:00Z" },
+    }, Date.parse("2026-12-22T15:15:00Z"))
+    expect(expired.windows.map((w) => w.name)).toEqual(["This Pass"])
+  })
+
+  test("does not give a pending plan a renewal date or renewal state", () => {
+    expect(_internal.planFields([{
+      tier: "PRO",
+      state: "PENDING_PAYMENT",
+      currentPeriodEndTime: "2027-01-01T00:00:00Z",
+    }])).toEqual({ plan: "Pro" })
+    expect(_internal.planFields([{ tier: "PRO", state: "ACTIVE", currentPeriodEndTime: "2027-01-01T00:00:00Z" }]))
+      .toEqual({ plan: "Pro", until: "2027-01-01T00:00:00Z", renew: "auto" })
+    expect(_internal.planFields([{ tier: "PRO", state: "CANCELING", passEndTime: "2026-12-30T00:00:00Z" }]))
+      .toEqual({ plan: "Pro", until: "2026-12-30T00:00:00Z", renew: "off" })
+    expect(_internal.planFields([{ tier: "PRO", state: "ENDED", endTime: "2026-12-01T00:00:00Z" }]))
+      .toEqual({ plan: "Pro", until: "2026-12-01T00:00:00Z", renew: "off" })
+  })
+
+  test("derives a user id from the browser sign-in parent", () => {
+    expect(_internal.userIdFromParent("accounts/nova42luna-t7xvc978l/users/nova42luna-t7xvc978l"))
+      .toBe("nova42luna-t7xvc978l")
+    expect(_internal.userIdFromParent("accounts/a/users/")).toBe("")
+    expect(_internal.userIdFromParent("")).toBe("")
+  })
+})
+
+describe("browser PKCE contract", () => {
+  test("creates an S256 verifier/challenge pair and a state", () => {
+    const { verifier, challenge, state } = _internal.pkcePair()
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(challenge).toBe(createHash("sha256").update(verifier).digest("base64url"))
+    expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(state).toMatch(/^[A-Za-z0-9_-]{22}$/)
+  })
+
+  test("builds the Nexus CLI authorize URL with loopback redirect", () => {
+    const url = new URL(_internal.authorizeUrl({
+      redirectUri: "http://127.0.0.1:54321/callback",
+      challenge: "challenge",
+      state: "state",
+      host: "test-host",
+    }))
+    expect(url.origin + url.pathname).toBe("https://app.fireworks.ai/nexus/cli/authorize")
+    expect(url.searchParams.get("response_type")).toBe("code")
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256")
+    expect(url.searchParams.get("client")).toBe("nexus-cli")
+    expect(url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:54321/callback")
+    expect(url.searchParams.get("host")).toBe("test-host")
+  })
+
+  test("explains token failures in actionable terms", () => {
+    expect(_internal.tokenFailure(400, { error: "invalid_grant" })).toContain("expired")
+    expect(_internal.tokenFailure(403, { error: "key_limit_reached" })).toContain("API key limit")
+    expect(_internal.tokenFailure(403, { error: "account_suspended" })).toContain("billing")
+    expect(_internal.tokenFailure(503, { error: "temporarily_unavailable" })).toContain("unavailable")
+  })
+})
+
+describe("Magpie model shapes", () => {
+  test("config and runtime models expose all protocols and effort variants", () => {
+    const m = _internal.DEFAULT_MODELS.find((x) => x.id === "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast")
+    const c = _internal.configModel(m)
+    expect(c.also).toEqual(["@ai-sdk/anthropic", "@ai-sdk/openai"])
+    expect(c.reasoning).toBe(true)
+    expect(Object.keys(c.variants)).toEqual(["low", "medium", "high", "max"])
+    expect(c.attachment).toBe(true)
+    const r = _internal.runtimeModel(m)
+    expect(r.api.npm).toBe("@ai-sdk/openai-compatible")
+    expect(r.also).toEqual(["@ai-sdk/anthropic", "@ai-sdk/openai"])
+    expect(r.capabilities.input.image).toBe(true)
+    expect(r.limit).toEqual({ context: 1_048_576, output: 384_000 })
+    expect(r.serviceTiers).toBeUndefined()
+  })
+
+  test("standard DeepSeek 1214 carries the priority tier without duplicating the model", () => {
+    const m = _internal.DEFAULT_MODELS.find((x) => x.id === "accounts/fireworks/models/deepseek-v4p1-flash-1214")
+    expect(_internal.runtimeModel(m).serviceTiers).toEqual(["priority"])
+  })
+
+  test("formats remaining time compactly", () => {
+    expect(_internal.formatLeft(9 * 3600_000)).toBe("9h")
+    expect(_internal.formatLeft(8 * 3600_000 + 45 * 60_000)).toBe("8h 45m")
+    expect(_internal.formatLeft(2 * 24 * 3600_000 + 3 * 3600_000)).toBe("2d 3h")
+    expect(_internal.formatLeft(45 * 60_000)).toBe("45m")
+  })
+})
+
+describe("HTTP error semantics", () => {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+  const verifyOk = () => new Response("", {
+    status: 200,
+    headers: { "x-fireworks-account-id": "acct", "x-fireworks-developer-email": "a@example.com" },
+  })
+  const monthly = {
+    monthly: { usedPercent: 2, startTime: "2026-12-22T00:00:00Z", endTime: "2026-12-30T00:00:00Z" },
+  }
+
+  test("403 from plans is a refusal, not a sign-out; usage still renders", async () => {
+    const realFetch = globalThis.fetch
+    const key = "fw_mock_plan_403"
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      if (u.includes("/verifyApiKey")) return verifyOk()
+      if (u.includes("/nexusPlans")) return json({ message: "plan unavailable" }, 403)
+      if (u.includes("/nexusPlanUsage")) return json(monthly)
+      if (u.includes("/nexusUltrafastStatus")) return json({}, 404)
+      throw new Error(`unexpected request ${u}`)
+    }
+    try {
+      const out = await _internal.readUsage(key, {
+        type: "api",
+        key,
+        metadata: { accountId: "acct", userId: "user" },
+      }, null)
+      expect(out.signIn).toBeUndefined()
+      expect(out.plan).toBeUndefined()
+      expect(out.windows.map((w) => w.name)).toEqual(["This Pass"])
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("403 from plan usage stays a kept error with the plan card intact", async () => {
+    const realFetch = globalThis.fetch
+    const key = "fw_mock_usage_403"
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      if (u.includes("/verifyApiKey")) return verifyOk()
+      if (u.includes("/nexusPlans")) return json({ nexusPlans: [{ tier: "PRO", state: "ACTIVE", currentPeriodEndTime: "2027-01-01T00:00:00Z" }] })
+      if (u.includes("/nexusPlanUsage")) return json({ message: "usage unavailable" }, 403)
+      if (u.includes("/nexusUltrafastStatus")) return json({}, 404)
+      throw new Error(`unexpected request ${u}`)
+    }
+    try {
+      const out = await _internal.readUsage(key, {
+        type: "api",
+        key,
+        metadata: { accountId: "acct", userId: "user" },
+      }, null)
+      expect(out.signIn).toBe("kept")
+      expect(out.error).toContain("403")
+      expect(out.plan).toBe("Pro")
+      expect(out.windows).toEqual([])
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("401 from plan usage is a sign-out", async () => {
+    const realFetch = globalThis.fetch
+    const key = "fw_mock_usage_401"
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      if (u.includes("/verifyApiKey")) return verifyOk()
+      if (u.includes("/nexusPlans")) return json({ nexusPlans: [{ tier: "PRO", state: "ACTIVE" }] })
+      if (u.includes("/nexusPlanUsage")) return json({ message: "key rejected" }, 401)
+      if (u.includes("/nexusUltrafastStatus")) return json({}, 404)
+      throw new Error(`unexpected request ${u}`)
+    }
+    try {
+      let err
+      try {
+        await _internal.readUsage(key, {
+          type: "api",
+          key,
+          metadata: { accountId: "acct", userId: "user" },
+        }, null)
+      } catch (e) {
+        err = e
+      }
+      expect(err?.signIn).toBe("expired")
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("verifyApiKey 403 is still a sign-out", async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = async () => json({ message: "bad key" }, 403)
+    try {
+      let err
+      try {
+        await _internal.identityOf("fw_mock_verify_403", { metadata: {} })
+      } catch (e) {
+        err = e
+      }
+      expect(err?.signIn).toBe("expired")
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+})

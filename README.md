@@ -40,7 +40,15 @@
 
 ## 安装
 
-### 方式 A：从 GitHub 或本地文件夹安装（当前可用）
+### 方式 A：从 npm 安装（推荐）
+
+```powershell
+magpie plugin add opencode-nexus-auth
+```
+
+npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)（当前版本 0.1.2）
+
+### 方式 B：从 GitHub 或本地文件夹安装
 
 克隆仓库后，在仓库根目录执行：
 
@@ -51,16 +59,9 @@ magpie plugin add .\opencode-nexus-auth
 
 或者打开 magpie 的 **插件 → 已安装 → 添加插件**，填入 `opencode-nexus-auth` 文件夹的绝对路径。
 
-### 方式 B：从 npm 安装（发布后可用）
+GitHub 仓库：[Nova42x/opencode-nexus-auth](https://github.com/Nova42x/opencode-nexus-auth)
 
-```powershell
-magpie plugin add opencode-nexus-auth
-```
-
-> npm 发布尚未完成（等待 npm 账号登录/2FA Token）。当前请先用方式 A。
-
-GitHub 仓库：[Nova42x/opencode-nexus-auth](https://github.com/Nova42x/opencode-nexus-auth)  
-npm 包（待发布）：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)
+> **命名说明**：包名 `opencode-nexus-auth` 沿用 OpenCode 供应商插件和 magpie 社区包的 `opencode-<vendor>-auth` 命名习惯（如 `@magpie-community/opencode-commandcode-auth`）；插件在 magpie 里的显示名是 **Nexus Plan**，provider id 是 `nexus-plan`。`opencode-` 前缀表示插件格式，不表示它是 OpenCode 官方或 Fireworks 官方发布的插件。
 
 安装后，在 magpie 中打开 **供应商 → Nexus Plan** 登录；或使用命令行：
 

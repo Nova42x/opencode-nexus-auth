@@ -502,6 +502,8 @@ async function readUsage(key, auth, magpie, { signal } = {}) {
   // A clean read clears a previous sign-in mark in Magpie; do not claim a
   // renewal, because these keys have no refresh token.
   if (!out.plan && auth?.metadata?.plan) out.plan = auth.metadata.plan
+  if (!out.until && auth?.metadata?.until) out.until = auth.metadata.until
+  if (!out.renew && auth?.metadata?.renew) out.renew = auth.metadata.renew
   return out
 }
 
@@ -1183,7 +1185,13 @@ export async function NexusPlanPlugin({ client, magpie } = {}) {
           return out
         } catch (e) {
           if (e?.signIn === "expired" || e?.status === 401) throw expired(e.message)
-          const out = { ...provider.models }
+          // If the last plan read says this account may only use Nexus Auto,
+          // keep the fallback list to auto as well: never expose direct models
+          // the plan would refuse.
+          const autoOnly = planLimitsCatalogToAuto(planCache.get(keyFingerprint(auth.key)) ?? [])
+          const out = autoOnly
+            ? { auto: runtimeModel({ ...AUTO_MODEL, id: "auto" }) }
+            : { ...provider.models }
           out[FELL_BACK] = true
           out[FELL_BACK_WHY] = e?.message || "Nexus's model catalog couldn't be read; showing the saved list."
           return out

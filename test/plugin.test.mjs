@@ -471,3 +471,88 @@ describe("Chat Completions thinking/reasoning_effort conflict", () => {
     expect(JSON.parse(seen.body)).toEqual(responses)
   })
 })
+
+describe("auth.action and provider.models", () => {
+  const j = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+
+  test("action returns the Nexus billing and API keys pages", async () => {
+    const plugin = await _internal.makePlugin({})
+    expect(await plugin.auth.action(null, null, { id: "billing" })).toEqual({ url: "https://nexus.fireworks.ai/settings/billing" })
+    expect(await plugin.auth.action(null, null, { id: "api-keys" })).toEqual({ url: "https://nexus.fireworks.ai/settings/api-keys" })
+    let err
+    try {
+      await plugin.auth.action(null, null, { id: "nope" })
+    } catch (e) {
+      err = e
+    }
+    expect(err?.message).toContain("Unknown Nexus Plan action")
+  })
+
+  function mockNexus({ plans, catalogFail = false }) {
+    return async (url) => {
+      const u = String(url)
+      if (u.includes("/verifyApiKey")) {
+        return new Response("", { status: 200, headers: { "x-fireworks-account-id": "acct", "x-fireworks-developer-email": "a@example.com" } })
+      }
+      if (u.includes("/nexusPlans")) return j({ nexusPlans: plans })
+      if (u.includes("/users?")) return j({ users: [{ name: "accounts/acct/users/u" }] })
+      if (u.includes("/serverless/models")) {
+        if (catalogFail) return j({ message: "catalog down" }, 500)
+        return j(u.includes("use_cases=coding") ? coding : all)
+      }
+      throw new Error(`unexpected request ${u}`)
+    }
+  }
+
+  test("an auto-only Pro plan exposes only Nexus Auto", async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = mockNexus({ plans: [{ tier: "PRO", state: "ACTIVE", allowModelChoice: false }] })
+    try {
+      const plugin = await _internal.makePlugin({})
+      const out = await plugin.provider.models(
+        { models: _internal.defaultModelMap() },
+        { auth: { type: "api", key: "fw_mock_models_auto_only", metadata: { accountId: "acct", userId: "u" } } },
+      )
+      expect(Object.keys(out)).toEqual(["auto"])
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("a plan with allowModelChoice gets the full live catalog", async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = mockNexus({ plans: [{ tier: "PRO", state: "ACTIVE", allowModelChoice: true }] })
+    try {
+      const plugin = await _internal.makePlugin({})
+      const out = await plugin.provider.models(
+        { models: _internal.defaultModelMap() },
+        { auth: { type: "api", key: "fw_mock_models_full", metadata: { accountId: "acct", userId: "u" } } },
+      )
+      const ids = Object.keys(out)
+      expect(ids).toContain("auto")
+      expect(ids).toContain("accounts/fireworks/models/deepseek-v4p1-flash-1214")
+      expect(ids.length).toBeGreaterThanOrEqual(23)
+      expect(out["accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"].also).toEqual(["@ai-sdk/anthropic", "@ai-sdk/openai"])
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("a catalog failure falls back to the saved list without a sign-out", async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = mockNexus({ plans: [{ tier: "PRO", state: "ACTIVE", allowModelChoice: true }], catalogFail: true })
+    try {
+      const plugin = await _internal.makePlugin({})
+      const out = await plugin.provider.models(
+        { models: _internal.defaultModelMap() },
+        { auth: { type: "api", key: "fw_mock_models_fallback", metadata: { accountId: "acct", userId: "u" } } },
+      )
+      expect(out[Symbol.for("magpie.fellBack")]).toBe(true)
+      expect(String(out[Symbol.for("magpie.fellBackWhy")])).toContain("500")
+      expect(out.auto).toBeTruthy()
+      expect(out["accounts/fireworks/models/deepseek-v4p1-flash-1214"]).toBeTruthy()
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+})

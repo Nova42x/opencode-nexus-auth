@@ -47,7 +47,7 @@
 magpie plugin add opencode-nexus-auth
 ```
 
-npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)（当前版本 0.1.2）
+npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)（当前版本 0.1.4）
 
 ### 方式 B：从 GitHub 或本地文件夹安装
 
@@ -131,7 +131,7 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 & "$env:USERPROFILE\.cache\magpie\bun\1.5.0\magpie-bun.exe" test
 ```
 
-当前测试覆盖（27 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状、401/403 错误语义（403 不误标退出登录；403 HTML 网络拦截页不算掉登录），以及 Chat Completions `thinking` + `reasoning_effort` 冲突归一化（不触碰 Anthropic Messages 的 `thinking`）。
+当前测试覆盖（31 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状、401/403 错误语义（403 不误标退出登录；403 HTML 网络拦截页不算掉登录）、Chat Completions `thinking` + `reasoning_effort` 冲突归一化（不触碰 Anthropic Messages 的 `thinking`），以及 `auth.action`、按套餐过滤模型目录与目录失败回退。
 
 真实联调已验证（2026-12-22，本机 magpie 网关与当前 Nexus Pro 账号）：
 

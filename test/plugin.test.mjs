@@ -327,4 +327,45 @@ describe("HTTP error semantics", () => {
       globalThis.fetch = realFetch
     }
   })
+
+  test("verifyApiKey 403 HTML block page is a network problem, not a sign-out", async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = async () => new Response("<!doctype html><title>403</title>403 Forbidden", {
+      status: 403,
+      headers: { "content-type": "text/html; charset=UTF-8" },
+    })
+    try {
+      let err
+      try {
+        await _internal.identityOf("fw_mock_verify_html403", { metadata: {} })
+      } catch (e) {
+        err = e
+      }
+      expect(err?.status).toBe(403)
+      expect(err?.signIn).toBeUndefined()
+      expect(err?.message).toContain("403 HTML")
+      expect(err?.message).toContain("proxy")
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test("gateway fetch marks an HTML 403 as kept so Magpie does not lapse the account", async () => {
+    const realFetch = globalThis.fetch
+    const html = "<!doctype html><title>403</title>403 Forbidden"
+    globalThis.fetch = async () => new Response(html, {
+      status: 403,
+      headers: { "content-type": "text/html; charset=UTF-8" },
+    })
+    try {
+      const plugin = await _internal.makePlugin({})
+      const opts = await plugin.auth.loader(async () => ({ type: "api", key: "fw_mock_gateway" }))
+      const res = await opts.fetch("https://api.fireworks.ai/inference/v1/chat/completions", { method: "POST" })
+      expect(res.status).toBe(403)
+      expect(res.headers.get("x-magpie-sign-in")).toBe("kept")
+      expect(await res.text()).toBe(html)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
 })

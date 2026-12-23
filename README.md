@@ -127,7 +127,7 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 & "$env:USERPROFILE\.cache\magpie\bun\1.5.0\magpie-bun.exe" test
 ```
 
-当前测试覆盖（20 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状，以及 401/403 错误语义（403 不误标退出登录）。
+当前测试覆盖（22 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状，以及 401/403 错误语义（403 不误标退出登录；403 HTML 网络拦截页不算掉登录）。
 
 真实联调已验证（2026-12-22，本机 magpie 网关与当前 Nexus Pro 账号）：
 
@@ -135,7 +135,18 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 - `magpie provider test nexus-plan`：Chat / Responses / Anthropic 三种协议均 200。
 - 网关 `/v1/chat/completions`、`/v1/responses`、`/v1/messages` 对 `nexus-plan/auto` 及直接 DeepSeek 模型均返回 200；流式 SSE 正常。
 - `reasoning_effort`、`service_tier: "priority"` 透传通过；用量在请求后从 3% 更新到 4%。
-- 浏览器登录的 PKCE/URL 由单元测试覆盖；回环回调已实测：错误 `state` 返回 403、伪造 code 换 key 返回 400 并显示可操作错误、CLI 正常退出且不影响已登录账号。**真实浏览器审批的端到端授权**因桌面正被使用而未能完成；首次使用时如浏览器授权失败，请改用 API key。
+- 浏览器登录：PKCE/URL 与回环回调均有测试（错误 `state` 返回 403、伪造 code 返回 400 并显示可操作错误）。真实浏览器审批已于 2026-12-23 实测成功：登录后 `plugin-auth.json` 的 `metadata` 记录了 `authMethod: "browser"`、`keyId` 和 7 天后的 `expiresAt`。
+
+## 常见问题
+
+### 明明 key 没过期，却提示“重新登录” / 账号显示 lapsed / 请求 403？
+
+2026-12-23 实测：这台机器**直连** `https://api.fireworks.ai/verifyApiKey` 会被 Cloudflare 拦成 `403 text/html`（页面标题就是 `403 Forbidden`），走本机代理 `http://127.0.0.1:7890` 则返回 `200`。这不是 Nexus 账号掉登录，也不是 key 过期。
+
+- **确认方法**：`curl.exe --noproxy '*' -i https://api.fireworks.ai/verifyApiKey` 若返回 `403` + HTML，就是网络路径被拦；走代理再试应为 `200`。
+- **解决**：先启动代理（如 Clash），确保 magpie 能走系统代理，或在 magpie 的 **供应商 → Nexus Plan → 代理** 里设为 `http://127.0.0.1:7890`。magpie 检测到代理变化后会自动重启插件宿主并恢复；如果仍不行，重启 magpie。
+- **0.1.1 起**：`403` HTML 拦截页不再被当作“key 被拒绝 / 登录过期”，不会再把正常账号标成 lapsed；错误信息会提示检查代理/网络。
+- magpie 启动时如果代理还没起来，插件宿主可能以“无代理”启动，等代理出现后 magpie 会重新拉起宿主。
 
 ## 已知限制
 
@@ -145,6 +156,7 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 - 套餐目录过滤依赖 `nexusPlans` 的 `allowModelChoice` 字段；如果计划接口失败，首次没有缓存时会回退到完整编程目录（可能显示当前套餐实际会 403 的直接模型），之后沿用本进程上次读到的计划。
 - Ultra-fast 只显示活动窗口；没有 Ultra-fast 时不会显示该项。
 - 图标使用 Fireworks Nexus 官方站点提供的图标：`https://nexus.fireworks.ai/images/fireworks-logos/icon.svg`（已内嵌到 `package.json` 的 `magpie.icon` 与 `index.mjs` 的 `ICON`，并保存为 `icon.svg`）。Fireworks、Nexus 及相关标识归 Fireworks AI 所有。
+- 在直连被 Cloudflare 拦截的网络环境中，必须通过代理访问 `api.fireworks.ai`（见“常见问题”）。
 
 ## 文件
 

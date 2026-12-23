@@ -199,6 +199,20 @@ function isAuthStatus(status) {
   return status === 401 || status === 403
 }
 
+// A 403 that is an HTML page is not Fireworks saying the key is invalid: it
+// is the network edge (Cloudflare) blocking the request, typically because
+// this machine reaches api.fireworks.ai directly instead of through a proxy.
+// Treating it as a sign-out would mark a perfectly good account as expired.
+function isHtmlBlock(status, contentType, body) {
+  if (status !== 403) return false
+  const ct = String(contentType ?? "").toLowerCase()
+  if (ct.includes("text/html")) return true
+  return typeof body === "string" && /^\s*<!doctype html|^\s*<html[\s>]/i.test(body)
+}
+
+const BLOCKED_MESSAGE =
+  "Fireworks API returned a 403 HTML page instead of an API reply. The network path is blocked (usually Cloudflare on a direct connection); check the proxy/network and try again. This is not an expired sign-in."
+
 function errorText(body, fallback) {
   if (!body) return fallback
   if (typeof body === "string") return body
@@ -233,6 +247,7 @@ async function getJson(url, key, { signal, timeoutMs = REQUEST_TIMEOUT, authStat
     // this request (no plan, no standing, model/plan restriction), not a
     // sign-out; the agent must see the vendor's own 403.
     if (authStatus && res.status === 401) throw expired("Nexus rejected this key; sign in again.")
+    if (isHtmlBlock(res.status, res.headers.get("content-type"), body)) throw httpError(BLOCKED_MESSAGE, 403)
     throw httpError(`Nexus answered ${res.status}${errorText(body, "") ? `: ${errorText(body, "")}` : ""}`, res.status)
   }
   return body
@@ -273,6 +288,7 @@ async function identityOf(key, { metadata = {}, signal } = {}) {
     if (e?.name === "TimeoutError") throw new Error("Nexus didn't answer the key check in time")
     throw new Error(`Couldn't reach Nexus (${e?.message || "network error"})`)
   }
+  if (isHtmlBlock(res.status, res.headers.get("content-type"), "")) throw httpError(BLOCKED_MESSAGE, 403)
   if (isAuthStatus(res.status)) throw expired("Nexus rejected this key; sign in again.")
   if (!res.ok) throw httpError(`Nexus key check failed (${res.status})`, res.status)
 
@@ -996,6 +1012,8 @@ export const _internal = {
   actionsFor,
   identityOf,
   readUsage,
+  isHtmlBlock,
+  makePlugin: NexusPlanPlugin,
 }
 
 export async function NexusPlanPlugin({ client, magpie } = {}) {
@@ -1049,7 +1067,15 @@ export async function NexusPlanPlugin({ client, magpie } = {}) {
             const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
             headers.set("Authorization", `Bearer ${key}`)
             headers.set("x-api-key", key)
-            return globalThis.fetch(input, { ...init, headers })
+            const res = await globalThis.fetch(input, { ...init, headers })
+            // Tell Magpie that a 403 HTML block page is a network problem, not
+            // a rejected sign-in, so the account isn't marked as lapsed.
+            if (isHtmlBlock(res.status, res.headers.get("content-type"), "")) {
+              const out = new Headers(res.headers)
+              out.set("x-magpie-sign-in", "kept")
+              return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out })
+            }
+            return res
           },
         }
       },

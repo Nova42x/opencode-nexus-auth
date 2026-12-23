@@ -369,3 +369,105 @@ describe("HTTP error semantics", () => {
     }
   })
 })
+
+describe("Chat Completions thinking/reasoning_effort conflict", () => {
+  const CHAT = "https://api.fireworks.ai/inference/v1/chat/completions"
+  const MESSAGES = "https://api.fireworks.ai/inference/v1/messages"
+
+  async function sendViaLoader(url, body, headers = {}) {
+    const realFetch = globalThis.fetch
+    let seen = null
+    globalThis.fetch = async (_input, init) => {
+      seen = { body: init?.body, headers: new Headers(init?.headers) }
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } })
+    }
+    try {
+      const plugin = await _internal.makePlugin({})
+      const opts = await plugin.auth.loader(async () => ({ type: "api", key: "fw_mock_conflict" }))
+      const res = await opts.fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": "999", ...headers },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      })
+      expect(res.status).toBe(200)
+      return seen
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  }
+
+  test("drops thinking when reasoning_effort is also present on chat completions", async () => {
+    const payload = {
+      model: "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex",
+      messages: [{ role: "user", content: "ping" }],
+      max_completion_tokens: 16,
+      stream: false,
+      reasoning_effort: "max",
+      thinking: { type: "enabled" },
+    }
+    const seen = await sendViaLoader(CHAT, payload)
+    const sent = JSON.parse(seen.body)
+    expect(sent.thinking).toBeUndefined()
+    expect(sent.reasoning_effort).toBe("max")
+    expect(sent.model).toBe(payload.model)
+    expect(sent.messages).toEqual(payload.messages)
+    expect(seen.headers.get("content-length")).toBeNull()
+    expect(seen.headers.get("content-type")).toBe("application/json")
+    expect(seen.headers.get("authorization")).toBe("Bearer fw_mock_conflict")
+  })
+
+  test("drops thinking when reasoning.effort is present on chat completions", async () => {
+    const payload = {
+      model: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      messages: [{ role: "user", content: "ping" }],
+      reasoning: { effort: "high" },
+      thinking: { type: "enabled" },
+    }
+    const seen = await sendViaLoader(CHAT, payload)
+    const sent = JSON.parse(seen.body)
+    expect(sent.thinking).toBeUndefined()
+    expect(sent.reasoning.effort).toBe("high")
+  })
+
+  test("leaves chat bodies alone when only one of the fields is present", async () => {
+    const withThinkingOnly = { model: "m", messages: [], thinking: { type: "enabled" } }
+    let seen = await sendViaLoader(CHAT, withThinkingOnly)
+    expect(JSON.parse(seen.body)).toEqual(withThinkingOnly)
+    expect(seen.headers.get("content-length")).toBe("999")
+
+    const withNullThinking = { model: "m", messages: [], reasoning_effort: "max", thinking: null }
+    seen = await sendViaLoader(CHAT, withNullThinking)
+    expect(JSON.parse(seen.body)).toEqual(withNullThinking)
+
+    const withEffortOnly = { model: "m", messages: [], reasoning_effort: "max" }
+    seen = await sendViaLoader(CHAT, withEffortOnly)
+    expect(JSON.parse(seen.body)).toEqual(withEffortOnly)
+  })
+
+  test("never strips the legitimate thinking block on Anthropic Messages", async () => {
+    const payload = {
+      model: "m",
+      max_tokens: 32,
+      thinking: { type: "enabled", budget_tokens: 1024 },
+      reasoning_effort: "max",
+      messages: [{ role: "user", content: "ping" }],
+    }
+    const seen = await sendViaLoader(MESSAGES, payload)
+    expect(JSON.parse(seen.body)).toEqual(payload)
+    expect(seen.headers.get("content-length")).toBe("999")
+  })
+
+  test("leaves non-JSON and Responses bodies untouched", async () => {
+    let seen = await sendViaLoader(CHAT, "not json at all")
+    expect(seen.body).toBe("not json at all")
+
+    const responses = {
+      model: "m",
+      input: "ping",
+      thinking: { type: "enabled" },
+      reasoning: { effort: "max" },
+    }
+    seen = await sendViaLoader("https://api.fireworks.ai/inference/v1/responses", responses)
+    expect(JSON.parse(seen.body)).toEqual(responses)
+  })
+})

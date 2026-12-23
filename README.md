@@ -27,6 +27,7 @@
 - **模型价格**：把目录里的 `pricing[]` 转成 Magpie 的每百万 token 美元价格，供用量/花费统计使用。
 - **上下文/输出上限**：上下文取目录的 `context_length`；输出上限按 Nexus CLI 的静态表（DeepSeek V4.1 Flash 系 384,000，MiniMax M3 512,000，其余 131,072，Auto 131,072）。
 - **仅转发到 Fireworks**：API key 只发给 `api.fireworks.ai`；登录只访问 `app.fireworks.ai`；回环回调校验 `state`，超时/取消会关闭监听。
+- **兼容性归一化**：Chat Completions 请求同时带 `thinking` 与 `reasoning_effort`（或 `reasoning.effort`）时，转发层会去掉冲突的 `thinking`、保留 reasoning 档位并移除过期的 `Content-Length`，避免 Fireworks 返回 400 `invalid_request`；Anthropic Messages 的 `thinking` 块与 Responses 请求不受影响。
 
 ## 官方文档与参考
 
@@ -130,7 +131,7 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 & "$env:USERPROFILE\.cache\magpie\bun\1.5.0\magpie-bun.exe" test
 ```
 
-当前测试覆盖（22 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状，以及 401/403 错误语义（403 不误标退出登录；403 HTML 网络拦截页不算掉登录）。
+当前测试覆盖（27 个用例）：真实 Nexus 编程目录的模型映射（23 个模型）、价格/推理档位、上下文/输出上限、Pro/Teams 自动限制、`allowModelChoice`、Pass/Current session/Ultra-fast 窗口、`PENDING_PAYMENT` 计划、PKCE/授权 URL/token 错误文案、Magpie 模型形状、401/403 错误语义（403 不误标退出登录；403 HTML 网络拦截页不算掉登录），以及 Chat Completions `thinking` + `reasoning_effort` 冲突归一化（不触碰 Anthropic Messages 的 `thinking`）。
 
 真实联调已验证（2026-12-22，本机 magpie 网关与当前 Nexus Pro 账号）：
 

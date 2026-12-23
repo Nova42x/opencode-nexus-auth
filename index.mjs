@@ -988,6 +988,43 @@ async function apiKeySignIn(inputs = {}) {
 
 // ---- the plugin ---------------------------------------------------------------
 
+// OpenCode's openai-compatible provider can put an unknown `thinking` option
+// into the Chat Completions body next to `reasoning_effort`. Fireworks rejects
+// that combination with 400 invalid_request. Drop `thinking` on the chat path
+// only when a reasoning effort is also given; Anthropic Messages keeps its
+// legitimate `thinking` block, and Responses uses `reasoning`.
+async function normalizeChatCompletionBody(url, init, input) {
+  let path = ""
+  try {
+    path = new URL(String(url)).pathname
+  } catch {
+    return null
+  }
+  if (!/\/chat\/completions\/?$/.test(path)) return null
+  let raw = init?.body
+  if (raw == null && input instanceof Request) raw = await input.clone().text()
+  let text
+  if (typeof raw === "string") text = raw
+  else if (raw instanceof Uint8Array) text = new TextDecoder().decode(raw)
+  else if (raw instanceof ArrayBuffer) text = new TextDecoder().decode(new Uint8Array(raw))
+  else return null
+  let body
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null
+  if (!Object.hasOwn(body, "thinking") || body.thinking == null) return null
+  const effort =
+    (typeof body.reasoning_effort === "string" && body.reasoning_effort.trim()) ||
+    (body.reasoning && typeof body.reasoning === "object" && typeof body.reasoning.effort === "string" && body.reasoning.effort.trim()) ||
+    ""
+  if (!effort) return null
+  delete body.thinking
+  return JSON.stringify(body)
+}
+
 export const _internal = {
   ID,
   BASE,
@@ -1013,6 +1050,7 @@ export const _internal = {
   identityOf,
   readUsage,
   isHtmlBlock,
+  normalizeChatCompletionBody,
   makePlugin: NexusPlanPlugin,
 }
 
@@ -1067,7 +1105,23 @@ export async function NexusPlanPlugin({ client, magpie } = {}) {
             const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
             headers.set("Authorization", `Bearer ${key}`)
             headers.set("x-api-key", key)
-            const res = await globalThis.fetch(input, { ...init, headers })
+            let target = input
+            let nextInit = { ...init, headers }
+            try {
+              const normalized = await normalizeChatCompletionBody(input instanceof Request ? input.url : String(input), init, input)
+              if (normalized !== null) {
+                const out = new Headers(headers)
+                out.delete("content-length")
+                out.delete("content-encoding")
+                if (input instanceof Request) {
+                  target = new Request(input, { ...init, body: normalized, headers: out })
+                  nextInit = undefined
+                } else {
+                  nextInit = { ...init, body: normalized, headers: out }
+                }
+              }
+            } catch {}
+            const res = await globalThis.fetch(target, nextInit)
             // Tell Magpie that a 403 HTML block page is a network problem, not
             // a rejected sign-in, so the account isn't marked as lapsed.
             if (isHtmlBlock(res.status, res.headers.get("content-type"), "")) {

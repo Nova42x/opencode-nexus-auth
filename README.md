@@ -40,16 +40,7 @@
 
 ## 安装
 
-### 方式 A：从 npm 安装（推荐）
-
-```powershell
-magpie plugin add opencode-nexus-auth
-```
-
-npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)  
-GitHub 仓库：[Nova42x/opencode-nexus-auth](https://github.com/Nova42x/opencode-nexus-auth)
-
-### 方式 B：从 GitHub 或本地文件夹安装
+### 方式 A：从 GitHub 或本地文件夹安装（当前可用）
 
 克隆仓库后，在仓库根目录执行：
 
@@ -59,6 +50,17 @@ magpie plugin add .\opencode-nexus-auth
 ```
 
 或者打开 magpie 的 **插件 → 已安装 → 添加插件**，填入 `opencode-nexus-auth` 文件夹的绝对路径。
+
+### 方式 B：从 npm 安装（发布后可用）
+
+```powershell
+magpie plugin add opencode-nexus-auth
+```
+
+> npm 发布尚未完成（等待 npm 账号登录/2FA Token）。当前请先用方式 A。
+
+GitHub 仓库：[Nova42x/opencode-nexus-auth](https://github.com/Nova42x/opencode-nexus-auth)  
+npm 包（待发布）：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)
 
 安装后，在 magpie 中打开 **供应商 → Nexus Plan** 登录；或使用命令行：
 

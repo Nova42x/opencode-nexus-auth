@@ -14,7 +14,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { hostname } from "node:os"
 
 const ID = "nexus-plan"
-const PROVIDER_NAME = "Nexus Plan"
+const PROVIDER_NAME = "Fireworks Nexus"
 const API = "https://api.fireworks.ai"
 // All three Nexus APIs live under this base: Magpie strips /v1 from the
 // request path, so chat is /chat/completions, Responses /responses and
@@ -1099,7 +1099,7 @@ export async function NexusPlanPlugin({ client, magpie } = {}) {
             const current = (await getAuth()) ?? auth
             const key = current?.key
             if (!key) {
-              return new Response(JSON.stringify({ error: { message: "Nexus Plan is not signed in." } }), {
+              return new Response(JSON.stringify({ error: { message: "Fireworks Nexus is not signed in." } }), {
                 status: 401,
                 headers: { "content-type": "application/json" },
               })
@@ -1159,7 +1159,7 @@ export async function NexusPlanPlugin({ client, magpie } = {}) {
       async action(_getAuth, _provider, { id } = {}) {
         if (id === "billing") return { url: BILLING_URL }
         if (id === "api-keys") return { url: KEYS_URL }
-        throw new Error(`Unknown Nexus Plan action: ${id}`)
+        throw new Error(`Unknown Fireworks Nexus action: ${id}`)
       },
     },
     async config(config) {

@@ -485,7 +485,7 @@ describe("auth.action and provider.models", () => {
     } catch (e) {
       err = e
     }
-    expect(err?.message).toContain("Unknown Nexus Plan action")
+    expect(err?.message).toContain("Unknown Fireworks Nexus action")
   })
 
   function mockNexus({ plans, catalogFail = false }) {

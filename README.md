@@ -1,4 +1,4 @@
-# Nexus Plan — Fireworks Nexus 订阅接入插件
+# Fireworks Nexus — 订阅接入插件（opencode-nexus-auth）
 
 把 [Fireworks Nexus](https://nexus.fireworks.ai/) 的订阅账号接入 [magpie](https://usemagpie.ai/)（也兼容 OpenCode 的供应商插件形式）。它仿照官方 **Command Code** 插件 `@magpie-community/opencode-commandcode-auth` 的结构编写，使用 Fireworks 官方 Nexus CLI 的登录协议和公开的 Nexus 账户接口。
 
@@ -47,7 +47,7 @@
 magpie plugin add opencode-nexus-auth
 ```
 
-npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)（当前版本 0.1.4）
+npm 包：[opencode-nexus-auth](https://www.npmjs.com/package/opencode-nexus-auth)（当前版本 0.1.5）
 
 ### 方式 B：从 GitHub 或本地文件夹安装
 
@@ -62,9 +62,9 @@ magpie plugin add .\opencode-nexus-auth
 
 GitHub 仓库：[Nova42x/opencode-nexus-auth](https://github.com/Nova42x/opencode-nexus-auth)
 
-> **命名说明**：包名 `opencode-nexus-auth` 沿用 OpenCode 供应商插件和 magpie 社区包的 `opencode-<vendor>-auth` 命名习惯（如 `@magpie-community/opencode-commandcode-auth`）；插件在 magpie 里的显示名是 **Nexus Plan**，provider id 是 `nexus-plan`。`opencode-` 前缀表示插件格式，不表示它是 OpenCode 官方或 Fireworks 官方发布的插件。
+> **命名说明**：插件在 magpie 里的显示名是 **Fireworks Nexus**（原名 Nexus Plan，0.1.5 起改名），provider id 仍为 `nexus-plan`（模型写法不变）。包名 `opencode-nexus-auth` 沿用 OpenCode 供应商插件和 magpie 社区包的 `opencode-<vendor>-auth` 命名习惯（如 `@magpie-community/opencode-commandcode-auth`）。`opencode-` 前缀表示插件格式，不表示它是 OpenCode 官方或 Fireworks 官方发布的插件。
 
-安装后，在 magpie 中打开 **供应商 → Nexus Plan** 登录；或使用命令行：
+安装后，在 magpie 中打开 **供应商 → Fireworks Nexus**（插件）登录；或使用命令行：
 
 ```powershell
 magpie plugin login nexus-plan
@@ -79,7 +79,7 @@ magpie plugin login nexus-plan
 
 ```powershell
 magpie plugin --json                 # 查看插件、账号、模型
-magpie quota                         # 查看 Nexus Plan 的 Pass / Current session / Ultra-fast 用量
+magpie quota                         # 查看 Fireworks Nexus 的 Pass / Current session / Ultra-fast 用量
 magpie provider test nexus-plan      # 用 Chat / Responses / Anthropic 三种协议各发一个真实测试请求
 magpie models                        # 查看各 Agent 可选的模型
 ```
@@ -95,7 +95,7 @@ magpie deepseek nexus-plan/auto
 Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开源模型。若要让它在部分回合使用 Claude 或 GPT：
 
 - 在 Nexus 网页的 **Provider Keys** 里连接 Anthropic / OpenAI 账号；或
-- 在 magpie 的 **Nexus Plan 供应商编辑器 → Headers** 添加 `x-anthropic-api-key` 和/或 `x-openai-api-key`（值是你自己的供应商 key）。
+- 在 magpie 的 **Fireworks Nexus 供应商编辑器 → Headers** 添加 `x-anthropic-api-key` 和/或 `x-openai-api-key`（值是你自己的供应商 key）。
 
 插件会保留这些请求头，只覆盖 `Authorization` 和 `x-api-key` 为当前 Nexus key。
 
@@ -148,7 +148,7 @@ Nexus Auto（`auto`）在只有 Fireworks key 时会走 Fireworks 托管的开�
 2026-12-23 实测：这台机器**直连** `https://api.fireworks.ai/verifyApiKey` 会被 Cloudflare 拦成 `403 text/html`（页面标题就是 `403 Forbidden`），走本机代理 `http://127.0.0.1:7890` 则返回 `200`。这不是 Nexus 账号掉登录，也不是 key 过期。
 
 - **确认方法**：`curl.exe --noproxy '*' -i https://api.fireworks.ai/verifyApiKey` 若返回 `403` + HTML，就是网络路径被拦；走代理再试应为 `200`。
-- **解决**：先启动代理（如 Clash），确保 magpie 能走系统代理，或在 magpie 的 **供应商 → Nexus Plan → 代理** 里设为 `http://127.0.0.1:7890`。magpie 检测到代理变化后会自动重启插件宿主并恢复；如果仍不行，重启 magpie。
+- **解决**：先启动代理（如 Clash），确保 magpie 能走系统代理，或在 magpie 的 **供应商 → Fireworks Nexus → 代理** 里设为 `http://127.0.0.1:7890`。magpie 检测到代理变化后会自动重启插件宿主并恢复；如果仍不行，重启 magpie。
 - **0.1.1 起**：`403` HTML 拦截页不再被当作“key 被拒绝 / 登录过期”，不会再把正常账号标成 lapsed；错误信息会提示检查代理/网络。
 - magpie 启动时如果代理还没起来，插件宿主可能以“无代理”启动，等代理出现后 magpie 会重新拉起宿主。
 

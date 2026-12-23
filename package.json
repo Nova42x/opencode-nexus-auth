@@ -1,6 +1,6 @@
 {
   "name": "opencode-nexus-auth",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Unofficial Fireworks Nexus subscription (Pro, Pass, Teams, Enterprise) plugin for OpenCode and Magpie",
   "type": "module",
   "main": "./opencode.mjs",
@@ -37,7 +37,7 @@
     "url": "https://github.com/Nova42x/opencode-nexus-auth/issues"
   },
   "magpie": {
-    "name": "Nexus Plan",
+    "name": "Fireworks Nexus",
     "summary": {
       "en": "Fireworks Nexus subscription: browser or API-key sign-in, live coding models, plan/session/Ultra-fast usage.",
       "zh": "Fireworks Nexus 订阅接入：浏览器或 API Key 登录、实时编程模型目录、套餐/会话/Ultra-fast 用量。"
